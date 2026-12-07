@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "737369941542",
+    "project_id": "fooddelivaryapp-9fecd",
+    "storage_bucket": "fooddelivaryapp-9fecd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:737369941542:android:2d29d1043f34db5b9ce8e7",
+        "android_client_info": {
+          "package_name": "com.example.guzoexpress"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyANAnR2Yr_XOKY1nB4gCGF9KiT6rDXx1I4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
