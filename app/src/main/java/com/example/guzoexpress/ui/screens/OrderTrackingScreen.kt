@@ -2,6 +2,7 @@ package com.example.guzoexpress.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.Hotel
 import androidx.compose.material.icons.filled.Phone
@@ -32,34 +34,50 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.guzoexpress.ui.components.DeliveryMapView
 import com.example.guzoexpress.model.AppLanguage
 import com.example.guzoexpress.model.AppStrings
+import com.example.guzoexpress.ui.components.DeliveryMapView
 import com.example.guzoexpress.ui.theme.DarkBrown
 import com.example.guzoexpress.ui.theme.HotelGreen
 import com.example.guzoexpress.ui.theme.HotelOrange
 import com.example.guzoexpress.ui.theme.TextPrimaryDark
 import com.example.guzoexpress.ui.theme.TextSecondaryDark
+import java.util.Locale
 
 @Composable
 fun OrderTrackingScreen(
     currentLanguage: AppLanguage,
     deliveryAddress: String = "Room 304, Ayele Degu Hotel",
+    latitude: Double? = null,
+    longitude: Double? = null,
+    estimatedMinutes: Int = 25,
     onBackClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    val hasCoords = latitude != null && longitude != null &&
+            latitude in -90.0..90.0 && longitude in -180.0..180.0
+    val coordText = if (hasCoords) {
+        "${String.format(Locale.US, "%.5f", latitude)}, ${String.format(Locale.US, "%.5f", longitude)}"
+    } else {
+        "Coordinates not set"
+    }
 
     Column(
         modifier = modifier
@@ -89,7 +107,6 @@ fun OrderTrackingScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Estimated Time & Hotel Banner
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = DarkBrown),
@@ -117,7 +134,7 @@ fun OrderTrackingScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = AppStrings.estimatedTime(currentLanguage),
+                    text = "${AppStrings.estimatedTime(currentLanguage)} ($estimatedMinutes mins)",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White
@@ -128,24 +145,62 @@ fun OrderTrackingScreen(
                 Text(
                     text = "Destination: $deliveryAddress",
                     fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.8f)
+                    color = Color.White.copy(alpha = 0.85f)
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "GPS: $coordText",
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.75f)
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Live Delivery Map View (Google Maps with Driver Pin)
+        // Live TomTom Delivery Map using the order's actual saved coordinates
         DeliveryMapView(
-            latitude = 6.4083,
-            longitude = 38.3106,
+            latitude = latitude,
+            longitude = longitude,
             title = "GuzoExpress Express Runner",
-            snippet = "En route to $deliveryAddress"
+            snippet = deliveryAddress,
+            interactive = false
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (hasCoords) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(coordText))
+                        Toast.makeText(context, "Copied coordinates: $coordText", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        tint = HotelOrange,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Copy Coordinates",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkBrown
+                    )
+                }
+            }
+        }
 
-        // Status Progress Timeline
+        Spacer(modifier = Modifier.height(12.dp))
+
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -199,7 +254,6 @@ fun OrderTrackingScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Call Front Desk / Support Button
         Button(
             onClick = {
                 val intent = Intent(Intent.ACTION_DIAL).apply {
@@ -237,7 +291,7 @@ fun TimelineStep(
     subtitle: String,
     isCompleted: Boolean,
     isActive: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     isLast: Boolean = false
 ) {
     val stepColor = when {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -31,20 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.guzoexpress.model.AppLanguage
 import com.example.guzoexpress.model.AppStrings
-import com.example.guzoexpress.ui.theme.DarkBrown
 import com.example.guzoexpress.ui.theme.HotelOrange
 import com.example.guzoexpress.ui.theme.TextSecondaryDark
 
 enum class NavTab {
     HOME,
-    CATEGORIES,
     CART,
     ORDERS,
     PROFILE;
 
     fun getIcon(): ImageVector = when (this) {
         HOME -> Icons.Default.Home
-        CATEGORIES -> Icons.Default.Category
         CART -> Icons.Default.ShoppingCart
         ORDERS -> Icons.Default.ReceiptLong
         PROFILE -> Icons.Default.Person
@@ -52,7 +48,6 @@ enum class NavTab {
 
     fun getTitle(lang: AppLanguage): String = when (this) {
         HOME -> AppStrings.navHome(lang)
-        CATEGORIES -> AppStrings.navCategories(lang)
         CART -> AppStrings.navCart(lang)
         ORDERS -> AppStrings.navOrders(lang)
         PROFILE -> AppStrings.navProfile(lang)
@@ -80,7 +75,7 @@ fun HotelBottomNavigation(
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NavTab.values().forEach { tab ->
+            NavTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
                 val contentColor = if (isSelected) HotelOrange else TextSecondaryDark
 
@@ -132,8 +127,6 @@ fun HotelBottomNavigation(
                         fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                         color = contentColor
                     )
-
-                    // Selection dot removed per user requirement
                 }
             }
         }

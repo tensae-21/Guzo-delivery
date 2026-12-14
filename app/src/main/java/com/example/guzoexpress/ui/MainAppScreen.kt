@@ -31,14 +31,18 @@ import com.example.guzoexpress.ui.components.HotelTopBar
 import com.example.guzoexpress.ui.components.NavTab
 import com.example.guzoexpress.ui.screens.CartScreen
 import com.example.guzoexpress.ui.screens.CategoriesScreen
+import com.example.guzoexpress.ui.screens.ChapaPaymentScreen
+import com.example.guzoexpress.ui.screens.CheckoutPricing
 import com.example.guzoexpress.ui.screens.CheckoutScreen
+import com.example.guzoexpress.ui.screens.DefaultChapaPaymentBackend
+import com.example.guzoexpress.ui.screens.DeliveryAddressDetails
+import com.example.guzoexpress.ui.screens.DeliveryAddressScreen
 import com.example.guzoexpress.ui.screens.FavoritesScreen
 import com.example.guzoexpress.ui.screens.HomeScreen
 import com.example.guzoexpress.ui.screens.LoginScreen
 import com.example.guzoexpress.ui.screens.MenuScreen
 import com.example.guzoexpress.ui.screens.OrderHistoryScreen
 import com.example.guzoexpress.ui.screens.OrderTrackingScreen
-import com.example.guzoexpress.ui.screens.PaymentScreen
 import com.example.guzoexpress.ui.screens.ProfileScreen
 import com.example.guzoexpress.ui.screens.RegisterScreen
 import com.example.guzoexpress.ui.screens.WelcomeScreen
@@ -54,7 +58,8 @@ enum class ScreenView {
     MENU,
     CART,
     CHECKOUT,
-    PAYMENT,
+    ADDRESS_DETAILS,
+    CHAPA_PAYMENT,
     TRACKING,
     PROFILE,
     FAVORITES,
@@ -79,6 +84,10 @@ fun MainAppScreen() {
     var userEmailState by remember { mutableStateOf(prefs.getString("user_email", "guest@guzoexpress.com") ?: "guest@guzoexpress.com") }
     var userPhoneState by remember { mutableStateOf(prefs.getString("user_phone", "+251 91 123 4567") ?: "+251 91 123 4567") }
     var userNameState by remember { mutableStateOf(prefs.getString("user_name", "GuzoExpress VIP Customer") ?: "GuzoExpress VIP Customer") }
+
+    var selectedDeliveryAddressDetails by remember { mutableStateOf(DeliveryAddressDetails()) }
+    var checkoutDeliveryOption by remember { mutableStateOf("Standard") }
+    var checkoutPricing by remember { mutableStateOf(CheckoutPricing(0.0, 50.0, 0.0, 50.0)) }
 
     fun saveUserSession(email: String, phone: String) {
         val cleanEmail = if (email.isNotBlank()) email.trim() else "guest@guzoexpress.com"
@@ -143,12 +152,11 @@ fun MainAppScreen() {
         }
     }
 
-    // Navigation Tab Change Handler
+    // Navigation Tab Change Handler (Home, Cart, Orders, Profile)
     fun onTabSelect(tab: NavTab) {
         selectedNavTab = tab
         currentScreenView = when (tab) {
             NavTab.HOME -> ScreenView.HOME
-            NavTab.CATEGORIES -> ScreenView.CATEGORIES
             NavTab.CART -> ScreenView.CART
             NavTab.ORDERS -> ScreenView.TRACKING
             NavTab.PROFILE -> ScreenView.PROFILE
@@ -317,7 +325,6 @@ fun MainAppScreen() {
                         onAddToCart = { dish -> addToCart(dish) },
                         onCardClick = { dish -> selectedDetailItem = dish },
                         onSeeAllCategoriesClick = {
-                            selectedNavTab = NavTab.CATEGORIES
                             currentScreenView = ScreenView.CATEGORIES
                         },
                         onSeeAllMenuClick = {
@@ -395,6 +402,7 @@ fun MainAppScreen() {
                     CheckoutScreen(
                         cartItems = cartItems,
                         currentLanguage = currentLanguage,
+                        selectedAddress = selectedDeliveryAddressDetails,
                         savedUserEmail = userEmailState,
                         savedUserPhone = userPhoneState,
                         savedUserName = userNameState,
@@ -403,30 +411,68 @@ fun MainAppScreen() {
                             selectedNavTab = NavTab.CART
                             currentScreenView = ScreenView.CART
                         },
-                        onSaveUserSession = { email, phone, name ->
-                            saveUserSession(email, phone)
+                        onSelectDeliveryAddress = {
+                            currentScreenView = ScreenView.ADDRESS_DETAILS
                         },
-                        onContinueToPayment = { name, phone, address ->
+                        onNavigateToChapaPayment = { address, option, pricing ->
+                            selectedDeliveryAddressDetails = address
+                            checkoutDeliveryOption = option
+                            checkoutPricing = pricing
+                            currentScreenView = ScreenView.CHAPA_PAYMENT
+                        },
+                        onConfirmOrder = { name, phone, address, paymentMethod ->
                             activeDeliveryAddress = address
-                            currentScreenView = ScreenView.PAYMENT
-                        }
-                    )
-                }
-
-                ScreenView.PAYMENT -> {
-                    PaymentScreen(
-                        cartItems = cartItems,
-                        currentLanguage = currentLanguage,
-                        onBackClick = {
-                            currentScreenView = ScreenView.CHECKOUT
-                        },
-                        onConfirmOrder = { paymentMethod ->
                             cartItems.clear()
                             selectedNavTab = NavTab.ORDERS
                             currentScreenView = ScreenView.TRACKING
                             Toast.makeText(
                                 context,
-                                if (currentLanguage == AppLanguage.AMHARIC) "ትዕዛዝዎ ተረጋግጧል! አየለጎ ደሊቨሪ" else "Order Confirmed at AyeleGo Delivery!",
+                                if (currentLanguage == AppLanguage.AMHARIC) "ትዕዛዝዎ በቻፓ ተረጋግጧል!" else "Order Verified & Confirmed via Chapa!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    )
+                }
+
+                ScreenView.ADDRESS_DETAILS -> {
+                    DeliveryAddressScreen(
+                        initialAddress = selectedDeliveryAddressDetails,
+                        currentLanguage = currentLanguage,
+                        onBackClick = {
+                            currentScreenView = ScreenView.CHECKOUT
+                        },
+                        onSaveAddress = { savedAddress ->
+                            selectedDeliveryAddressDetails = savedAddress
+                            activeDeliveryAddress = savedAddress.addressLine
+                            currentScreenView = ScreenView.CHECKOUT
+                        }
+                    )
+                }
+
+                ScreenView.CHAPA_PAYMENT -> {
+                    ChapaPaymentScreen(
+                        cartItems = cartItems,
+                        deliveryAddress = selectedDeliveryAddressDetails,
+                        deliveryOption = checkoutDeliveryOption,
+                        pricing = checkoutPricing,
+                        currentLanguage = currentLanguage,
+                        initialFullName = userNameState,
+                        initialPrimaryPhone = userPhoneState,
+                        paymentBackend = DefaultChapaPaymentBackend(),
+                        onBackClick = {
+                            currentScreenView = ScreenView.CHECKOUT
+                        },
+                        onChangeAddressClick = {
+                            currentScreenView = ScreenView.ADDRESS_DETAILS
+                        },
+                        onPaymentVerified = { txRef, name, phone ->
+                            activeDeliveryAddress = selectedDeliveryAddressDetails.addressLine
+                            cartItems.clear()
+                            selectedNavTab = NavTab.ORDERS
+                            currentScreenView = ScreenView.TRACKING
+                            Toast.makeText(
+                                context,
+                                if (currentLanguage == AppLanguage.AMHARIC) "ክፍያዎ በቻፓ በስኬት ተረጋግጧል! (TxRef: $txRef)" else "Payment Verified via Chapa! (TxRef: $txRef)",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
