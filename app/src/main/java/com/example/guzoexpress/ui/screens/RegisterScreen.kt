@@ -1,5 +1,7 @@
 package com.example.guzoexpress.ui.screens
 
+import android.app.Activity
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -31,6 +33,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -70,8 +75,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.accounts.AccountManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.example.guzoexpress.R
 import com.example.guzoexpress.data.AuthOtpManager
+import com.example.guzoexpress.data.AuthVerificationService
+import com.example.guzoexpress.data.FirebaseEmailAuthRepository
+import com.example.guzoexpress.data.FirebaseRepository
 import com.example.guzoexpress.model.AppLanguage
 import com.example.guzoexpress.ui.theme.DarkBrown
 import com.example.guzoexpress.ui.theme.HotelOrange
@@ -80,6 +91,7 @@ import com.example.guzoexpress.ui.theme.TextPrimaryDark
 import com.example.guzoexpress.ui.theme.TextSecondaryDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.google.firebase.auth.PhoneAuthProvider
 
 val YellowButtonBg = Color(0xFFFFC107)
 
@@ -98,6 +110,39 @@ fun RegisterScreen(
     // Toggle between Email mode (default) and Phone mode
     var isPhoneMode by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
+    var showEmailDropdown by remember { mutableStateOf(false) }
+
+    // Native Google Account Picker Activity Result Launcher
+    val accountPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val selectedAccount = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            if (!selectedAccount.isNullOrBlank()) {
+                email = selectedAccount.trim()
+                showEmailDropdown = false
+            }
+        }
+    }
+
+    fun launchNativeGoogleAccountPicker() {
+        try {
+            val intent = AccountManager.newChooseAccountIntent(
+                null,
+                null,
+                arrayOf("com.google"),
+                true,
+                null,
+                null,
+                null,
+                null
+            )
+            accountPickerLauncher.launch(intent)
+        } catch (e: Exception) {
+            Log.e("RegisterScreen", "Could not launch native AccountPicker", e)
+            showEmailDropdown = true
+        }
+    }
     var phoneNumber by remember { mutableStateOf("+251 ") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var otpErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -105,7 +150,10 @@ fun RegisterScreen(
 
     // Unified 6-Digit OTP State, Expiration & Resend Cooldown
     var showOtpSection by remember { mutableStateOf(false) }
-    var currentGeneratedOtp by remember { mutableStateOf("") }
+    var isEmailVerificationPending by remember { mutableStateOf(false) }
+    var isEmailOtpPending by remember { mutableStateOf(false) }
+    var phoneVerificationId by remember { mutableStateOf("") }
+    var phoneResendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
     var otpTimestamp by remember { mutableLongStateOf(0L) }
     var resendTimer by remember { mutableIntStateOf(60) }
     var isTimerRunning by remember { mutableStateOf(false) }
@@ -124,6 +172,7 @@ fun RegisterScreen(
     }
 
     fun performContinue() {
+        if (isLoading) return
         if (isPhoneMode) {
             if (phoneNumber.isBlank() || phoneNumber == "+251 ") {
                 errorMessage = if (currentLanguage == AppLanguage.AMHARIC) "እባክዎን የኢትዮጵያ ስልክ ቁጥርዎን ያስገቡ" else "Please enter your phone number."
@@ -139,64 +188,129 @@ fun RegisterScreen(
         errorMessage = null
         otpErrorMessage = null
         isLoading = true
-        currentGeneratedOtp = AuthOtpManager.generate6DigitOtp()
-        otpTimestamp = System.currentTimeMillis()
 
         for (i in 0 until 6) {
             otpDigits[i] = ""
         }
 
-        val targetEmail = if (email.isNotBlank()) email.trim() else "user@gmail.com"
-
-        // Send OTP directly to user's Gmail address via backend service
-        scope.launch {
-            AuthOtpManager.sendEmailOtpViaNodeJs(targetEmail, currentGeneratedOtp)
-            isLoading = false
-            showOtpSection = true
-            resendTimer = 60
-            isTimerRunning = true
-
-            val msg = if (currentLanguage == AppLanguage.AMHARIC)
-                "የማረጋገጫ ኮድ ወደ $targetEmail ተልኳል። እባክዎን የ Gmail መተግበሪያዎን ይመልከቱ።"
-            else
-                "Verification code sent to $targetEmail. Please check your Gmail inbox."
-
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        if (isPhoneMode) {
+            val activity = context as? Activity
+            if (activity == null) {
+                isLoading = false
+                errorMessage = "Phone verification requires an Android activity."
+                return
+            }
+            val onPhoneCodeSent: (String, PhoneAuthProvider.ForceResendingToken) -> Unit = { id, token ->
+                phoneVerificationId = id
+                phoneResendToken = token
+                otpTimestamp = System.currentTimeMillis()
+                isEmailVerificationPending = false
+                showOtpSection = true
+                isLoading = false
+                resendTimer = 60
+                isTimerRunning = true
+            }
+            AuthOtpManager.sendPhoneOtpViaFirebase(
+                activity = activity,
+                phoneNumber = phoneNumber,
+                onCodeSent = onPhoneCodeSent,
+                onError = { message ->
+                    isLoading = false
+                    errorMessage = message
+                }
+            )
+        } else {
+            val targetEmail = email.trim()
+            scope.launch {
+                val result = AuthVerificationService.sendEmailOtpApi(targetEmail)
+                result.fold(
+                    onSuccess = { message ->
+                        isEmailOtpPending = true
+                        isEmailVerificationPending = false
+                        otpTimestamp = System.currentTimeMillis()
+                        showOtpSection = true
+                        resendTimer = 60
+                        isTimerRunning = true
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    },
+                    onFailure = { error ->
+                        Log.e("RegisterScreen", "Email OTP send failed", error)
+                        errorMessage = error.localizedMessage ?: "Could not send the verification code."
+                    }
+                )
+                isLoading = false
+            }
         }
     }
 
     fun performResendOtp() {
-        if (isTimerRunning) return
+        if (isLoading || isTimerRunning) return
         otpErrorMessage = null
         isLoading = true
-        currentGeneratedOtp = AuthOtpManager.generate6DigitOtp()
-        otpTimestamp = System.currentTimeMillis()
 
-        for (i in 0 until 6) {
-            otpDigits[i] = ""
-        }
-
-        val targetEmail = if (email.isNotBlank()) email.trim() else "user@gmail.com"
-
-        scope.launch {
-            AuthOtpManager.sendEmailOtpViaNodeJs(targetEmail, currentGeneratedOtp)
-            isLoading = false
-            resendTimer = 60
-            isTimerRunning = true
-            if (focusRequesters.isNotEmpty()) {
-                focusRequesters[0].requestFocus()
+        if (isEmailOtpPending) {
+            val targetEmail = email.trim()
+            scope.launch {
+                val result = AuthVerificationService.sendEmailOtpApi(targetEmail)
+                result.fold(
+                    onSuccess = { message ->
+                        otpTimestamp = System.currentTimeMillis()
+                        resendTimer = 60
+                        isTimerRunning = true
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = { error ->
+                        Log.e("RegisterScreen", "Email OTP resend failed", error)
+                        otpErrorMessage = error.localizedMessage ?: "Could not resend verification code."
+                    }
+                )
+                isLoading = false
             }
-
-            val msg = if (currentLanguage == AppLanguage.AMHARIC)
-                "አዲስ ባለ 6-አሃዝ የማረጋገጫ ኮድ ወደ $targetEmail ተልኳል።"
-            else
-                "New 6-digit verification code sent to $targetEmail."
-
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        } else if (isEmailVerificationPending) {
+            scope.launch {
+                try {
+                    FirebaseEmailAuthRepository.sendVerificationEmail()
+                    otpTimestamp = System.currentTimeMillis()
+                    resendTimer = 60
+                    isTimerRunning = true
+                    Toast.makeText(context, "Verification email sent to ${email.trim()}.", Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    Log.e("RegisterScreen", "Firebase verification email resend failed", error)
+                    otpErrorMessage = error.localizedMessage ?: error.message ?: "Could not resend the verification email."
+                } finally {
+                    isLoading = false
+                }
+            }
+        } else {
+            val activity = context as? Activity
+            if (activity == null) {
+                isLoading = false
+                otpErrorMessage = "Phone verification requires an Android activity."
+                return
+            }
+            for (i in 0 until 6) otpDigits[i] = ""
+            AuthOtpManager.sendPhoneOtpViaFirebase(
+                activity = activity,
+                phoneNumber = phoneNumber,
+                resendToken = phoneResendToken,
+                onCodeSent = { id, token ->
+                    phoneVerificationId = id
+                    phoneResendToken = token
+                    otpTimestamp = System.currentTimeMillis()
+                    resendTimer = 60
+                    isTimerRunning = true
+                    isLoading = false
+                },
+                onError = { message ->
+                    otpErrorMessage = message
+                    isLoading = false
+                }
+            )
         }
     }
 
     fun verifyOtpAndComplete() {
+        if (isLoading || isEmailVerificationPending) return
         val userEnteredCode = otpDigits.joinToString("")
         if (userEnteredCode.length < 6) return
 
@@ -215,23 +329,83 @@ fun RegisterScreen(
         isLoading = true
 
         scope.launch {
-            val targetEmail = if (email.isNotBlank()) email.trim() else "user@gmail.com"
-            val targetPhone = if (phoneNumber.isNotBlank() && phoneNumber != "+251 ") phoneNumber.trim() else "+251 91 123 4567"
-            val result = AuthOtpManager.verify6DigitCodeRemote(targetEmail, userEnteredCode, currentGeneratedOtp)
-            isLoading = false
+            if (isEmailOtpPending) {
+                val result = AuthVerificationService.verifyEmailOtpApi(email.trim(), userEnteredCode)
+                result.fold(
+                    onSuccess = {
+                        try {
+                            // Firebase Account Creation & Profile Save Integration
+                            try {
+                                FirebaseEmailAuthRepository.createAccount(email.trim(), "GuzoExpressPass123!")
+                            } catch (e: Exception) {
+                                Log.d("RegisterScreen", "Firebase email account exists or info: ${e.message}")
+                            }
+                            val userId = email.trim().replace(".", "_")
+                            val userName = email.trim().substringBefore("@").replaceFirstChar { it.uppercase() }
+                            FirebaseRepository.saveUserProfile(userId, userName, email.trim(), phoneNumber.trim())
 
-            result.onSuccess {
-                Toast.makeText(
-                    context,
-                    if (currentLanguage == AppLanguage.AMHARIC) "ማረጋገጫው ተሳክቷል! እንኳን ወደ አየለጎ ደሊቨሪ በደህና መጡ!" else "Verification successful! Welcome to AyeleGo Delivery!",
-                    Toast.LENGTH_SHORT
-                ).show()
-                onRegisterSuccess(targetEmail, targetPhone)
-            }.onFailure { ex ->
-                otpErrorMessage = if (currentLanguage == AppLanguage.AMHARIC)
-                    "የተሳሳተ ኮድ! እባክዎን የ Gmail መተግበሪያዎን ይመልከቱ እና እንደገና ይሞክሩ።"
-                else
-                    ex.message ?: "Invalid 6-digit code. Please check your Gmail inbox."
+                            isLoading = false
+                            Toast.makeText(
+                                context,
+                                if (currentLanguage == AppLanguage.AMHARIC) "ማረጋገጫው ተሳክቷል! እንኳን ወደ አየለጎ ደሊቨሪ በደህና መጡ!" else "Verification successful! Welcome to AyeleGo Delivery!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            onRegisterSuccess(email.trim(), phoneNumber.trim())
+                        } catch (e: Exception) {
+                            isLoading = false
+                            Log.e("RegisterScreen", "Firebase post-verification setup error", e)
+                            onRegisterSuccess(email.trim(), phoneNumber.trim())
+                        }
+                    },
+                    onFailure = { error ->
+                        isLoading = false
+                        Log.e("RegisterScreen", "Email OTP verification failed", error)
+                        otpErrorMessage = error.localizedMessage ?: error.message ?: "Invalid verification code."
+                    }
+                )
+            } else if (phoneVerificationId.isNotBlank()) {
+                try {
+                    val user = AuthOtpManager.verifyPhoneOtp(phoneVerificationId, userEnteredCode)
+                    val phoneStr = user.phoneNumber ?: phoneNumber.trim()
+                    val userId = phoneStr.replace("+", "").replace(" ", "")
+                    val userName = "Customer (${phoneStr.takeLast(4)})"
+                    FirebaseRepository.saveUserProfile(userId, userName, user.email.orEmpty(), phoneStr)
+
+                    isLoading = false
+                    Toast.makeText(
+                        context,
+                        if (currentLanguage == AppLanguage.AMHARIC) "ማረጋገጫው ተሳክቷል! እንኳን ወደ አየለጎ ደሊቨሪ በደህና መጡ!" else "Verification successful! Welcome to AyeleGo Delivery!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    onRegisterSuccess(user.email.orEmpty(), phoneStr)
+                } catch (error: Exception) {
+                    isLoading = false
+                    Log.e("RegisterScreen", "Firebase phone OTP verification failed", error)
+                    otpErrorMessage = error.localizedMessage ?: error.message ?: "Invalid verification code."
+                }
+            } else {
+                isLoading = false
+                otpErrorMessage = "Verification session invalid. Please retry."
+            }
+        }
+    }
+
+    fun checkEmailVerification() {
+        if (isLoading) return
+        isLoading = true
+        otpErrorMessage = null
+        scope.launch {
+            try {
+                if (FirebaseEmailAuthRepository.reloadAndIsEmailVerified()) {
+                    onRegisterSuccess(email.trim(), phoneNumber.trim())
+                } else {
+                    otpErrorMessage = "Email is not verified yet. Open the link in your inbox, then try again."
+                }
+            } catch (error: Exception) {
+                Log.e("RegisterScreen", "Firebase email verification status check failed", error)
+                otpErrorMessage = error.localizedMessage ?: error.message ?: "Could not check email verification."
+            } finally {
+                isLoading = false
             }
         }
     }
@@ -390,7 +564,14 @@ fun RegisterScreen(
                                     focusedBorderColor = HotelOrange,
                                     unfocusedBorderColor = Color(0xFFEAD9B4)
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { launchNativeGoogleAccountPicker() }
+                                    .onFocusChanged { focusState ->
+                                        if (focusState.isFocused && email.isBlank()) {
+                                            launchNativeGoogleAccountPicker()
+                                        }
+                                    }
                             )
                         }
 
@@ -493,7 +674,8 @@ fun RegisterScreen(
                             text = if (currentLanguage == AppLanguage.AMHARIC)
                                 "የማረጋገጫ ኮድ በ Gmail እንልካለን።"
                             else
-                                "We'll send a 6-digit verification code to your Gmail inbox.",
+                                if (isPhoneMode) "We'll send an SMS verification code to your phone."
+                                else "We'll send a verification link to your email inbox.",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = TextSecondaryDark,
@@ -501,7 +683,79 @@ fun RegisterScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        // STEP 2: 6-DIGIT VERIFICATION CODE SECTION
+                        if (isEmailVerificationPending) {
+                            Text(
+                                text = if (currentLanguage == AppLanguage.AMHARIC) "ኢሜይልዎን ያረጋግጡ" else "Verify your email",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Black,
+                                color = DarkBrown,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Text(
+                                text = "Open the verification link sent to ${email.trim()}, then return here and tap “I've verified my email”.",
+                                fontSize = 13.sp,
+                                color = TextSecondaryDark,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            if (otpErrorMessage != null) {
+                                Surface(
+                                    color = Color(0xFFFFEBEE),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 12.dp)
+                                ) {
+                                    Text(
+                                        text = otpErrorMessage!!,
+                                        color = HotelRed,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(10.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { performResendOtp() },
+                                enabled = !isLoading && !isTimerRunning,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (isTimerRunning) "Resend available in 00:${String.format("%02d", resendTimer)}"
+                                    else "Resend verification email"
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Button(
+                                onClick = { checkEmailVerification() },
+                                enabled = !isLoading,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                            ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.5.dp
+                                    )
+                                } else {
+                                    Text("I've verified my email — Continue")
+                                }
+                            }
+                        } else {
+                        // STEP 2: PHONE 6-DIGIT VERIFICATION CODE SECTION
                         Text(
                             text = if (currentLanguage == AppLanguage.AMHARIC) "ባለ 6-አሃዝ ማረጋገጫ ኮድ ያስገቡ" else "Enter 6-Digit Verification Code",
                             fontSize = 17.sp,
@@ -515,9 +769,11 @@ fun RegisterScreen(
 
                         Text(
                             text = if (currentLanguage == AppLanguage.AMHARIC)
-                                "ወደ ኢሜይልዎ (${email.ifBlank { "Gmail" }}) የተላከውን ባለ 6-አሃዝ ማረጋገጫ ኮድ ያስገቡ"
+                                if (isPhoneMode) "ወደ $phoneNumber የተላከውን ኮድ ያስገቡ"
+                                else "ወደ ኢሜይልዎ (${email.ifBlank { "Gmail" }}) የተላከውን ኮድ ያስገቡ"
                             else
-                                "Enter the 6-digit verification code sent to your Gmail (${email.ifBlank { "Gmail inbox" }})",
+                                if (isPhoneMode) "Enter the verification code sent by SMS to $phoneNumber."
+                                else "Enter the 6-digit verification code sent to your email (${email.ifBlank { "inbox" }}).",
                             fontSize = 12.sp,
                             color = TextSecondaryDark,
                             textAlign = TextAlign.Center,
@@ -688,12 +944,17 @@ fun RegisterScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     if (!isLoading) {
+                                        if (isEmailVerificationPending) {
+                                            FirebaseEmailAuthRepository.signOut()
+                                            isEmailVerificationPending = false
+                                        }
                                         showOtpSection = false
                                         otpErrorMessage = null
                                     }
                                 }
                                 .padding(vertical = 6.dp)
                         )
+                        }
                     }
                 }
             }

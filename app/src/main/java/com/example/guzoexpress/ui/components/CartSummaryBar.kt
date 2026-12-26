@@ -1,5 +1,6 @@
 package com.example.guzoexpress.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,12 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.guzoexpress.model.AppLanguage
 import com.example.guzoexpress.model.AppStrings
 import com.example.guzoexpress.model.CartItem
-import com.example.guzoexpress.ui.theme.HotelOrange
+import com.example.guzoexpress.ui.theme.DarkBrown
+import com.example.guzoexpress.ui.theme.TextSecondaryDark
+
+val YellowButtonColor = Color(0xFFFFC107)
 
 @Composable
 fun CartSummaryBar(
@@ -45,24 +49,27 @@ fun CartSummaryBar(
     val totalCount = cartItems.sumOf { (_, quantity) -> quantity }
     val totalPrice = cartItems.sumOf { (item, quantity) -> item.price * quantity }
 
-    val itemsText = if (currentLanguage == AppLanguage.AMHARIC)
-        "$totalCount ምግቦች ተጨምረዋል"
-    else
-        "$totalCount item${if (totalCount > 1) "s" else ""} added"
+    // Categories of foods in cart
+    val categoriesText = cartItems
+        .map { it.menuItem.getCategoryName(currentLanguage) }
+        .distinct()
+        .take(3)
+        .joinToString(", ")
 
     val checkoutText = if (currentLanguage == AppLanguage.AMHARIC)
-        "ክፍያ ፈጽም"
+        "ክፍያ ፈጽም (Checkout)"
     else
         "Checkout Order"
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(22.dp))
             .clickable { onCheckoutClick() },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = HotelOrange),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFEAD9B4)),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
         Row(
@@ -72,10 +79,13 @@ fun CartSummaryBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 Box(modifier = Modifier.size(46.dp)) {
                     Surface(
-                        color = Color.White,
+                        color = YellowButtonColor,
                         shape = CircleShape,
                         modifier = Modifier
                             .size(40.dp)
@@ -85,7 +95,7 @@ fun CartSummaryBar(
                             Icon(
                                 imageVector = Icons.Default.ShoppingCart,
                                 contentDescription = "Cart",
-                                tint = HotelOrange,
+                                tint = DarkBrown,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -93,7 +103,7 @@ fun CartSummaryBar(
 
                     // Count Badge
                     Surface(
-                        color = Color.Red,
+                        color = Color.Black,
                         shape = CircleShape,
                         modifier = Modifier
                             .size(18.dp)
@@ -103,7 +113,7 @@ fun CartSummaryBar(
                             Text(
                                 text = totalCount.toString(),
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Black,
                                 color = Color.White
                             )
                         }
@@ -114,33 +124,36 @@ fun CartSummaryBar(
 
                 Column {
                     Text(
-                        text = itemsText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.85f)
+                        text = categoriesText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextSecondaryDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${totalPrice.toInt()} ${AppStrings.currency(currentLanguage)}",
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
-                        color = Color.White
+                        color = DarkBrown
                     )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(modifier = Modifier.width(8.dp))
+
+            // YELLOW / GOLD Checkout Button with Dark Text
+            Surface(
+                color = YellowButtonColor,
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 3.dp
+            ) {
                 Text(
                     text = checkoutText,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    fontWeight = FontWeight.Black,
+                    color = DarkBrown,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         }

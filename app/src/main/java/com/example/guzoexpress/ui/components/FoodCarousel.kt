@@ -3,8 +3,8 @@ package com.example.guzoexpress.ui.components
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +21,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,22 +39,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.guzoexpress.R
 import com.example.guzoexpress.model.AppLanguage
 import com.example.guzoexpress.ui.theme.DarkBrown
-import com.example.guzoexpress.ui.theme.HotelAmber
 import com.example.guzoexpress.ui.theme.HotelOrange
 import kotlinx.coroutines.delay
 
 data class CarouselSlide(
     val title: String,
-    val hotelName: String = "GUZOEXPRESS DELIVERY",
+    val hotelName: String = "GUZOEXPRESS",
     val subtitle: String,
     val badge: String,
     val promoCode: String,
@@ -62,6 +58,15 @@ data class CarouselSlide(
 )
 
 val sampleSlides = listOf(
+    CarouselSlide(
+        title = "Delicious Food at Half Price!",
+        hotelName = "GUZOEXPRESS SPECIAL",
+        subtitle = "Order Now & Enjoy the Taste 😍",
+        badge = "✨ 50% OFF",
+        promoCode = "Code: HALFPRICE",
+        imageUrl = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop",
+        iconType = "burger"
+    ),
     CarouselSlide(
         title = "Royal Injera Feast & Ribeye Steaks",
         hotelName = "GUZOEXPRESS DELIVERY",
@@ -79,15 +84,6 @@ val sampleSlides = listOf(
         promoCode = "Code: CHEFSPECIAL",
         imageUrl = "https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop",
         iconType = "tibs"
-    ),
-    CarouselSlide(
-        title = "Guzo Gold Cocktails & Desserts",
-        hotelName = "GUZOEXPRESS DELIVERY",
-        subtitle = "Handcrafted Drinks & Gourmet Honey Cake",
-        badge = "VIP LOUNGE",
-        promoCode = "Code: GUZOGOLD",
-        imageUrl = "https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=600&auto=format&fit=crop",
-        iconType = "cocktail"
     )
 )
 
@@ -121,7 +117,7 @@ fun FoodHeroCarousel(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp)
+                .height(185.dp)
         ) { page ->
             val slide = slides[page]
             CarouselCard(
@@ -153,7 +149,7 @@ fun FoodHeroCarousel(
                         .width(widthAnimated)
                         .clip(CircleShape)
                         .background(
-                            if (isSelected) HotelOrange else Color(0xFFD4C8AE)
+                            if (isSelected) Color(0xFFFFC107) else Color(0xFFE0D5C1)
                         )
                 )
             }
@@ -170,27 +166,30 @@ fun CarouselCard(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable { onOrderClick() }
     ) {
-        // Yellow / Gold Background Gradient
+        // Dark Modern Background Banner with Gold Accents
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xFFFFE082),
-                            Color(0xFFFFB300),
-                            Color(0xFFFFC107)
+                            Color(0xFF181512),
+                            Color(0xFF2C2219),
+                            Color(0xFF1F1813)
                         )
                     )
                 )
         ) {
-            // Right Side Food Graphic Illustration / Real Image
+            // Right Side Food Image
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(end = 10.dp),
+                    .padding(end = 6.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 FoodImage(
@@ -198,28 +197,28 @@ fun CarouselCard(
                     iconType = slide.iconType,
                     contentDescription = slide.title,
                     modifier = Modifier
-                        .size(135.dp)
+                        .size(140.dp, 160.dp)
                         .clip(RoundedCornerShape(20.dp))
                 )
             }
 
-            // Canvas Background Stars & Light Glow
+            // Radial Glow Canvas Background
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
 
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.45f), Color.Transparent),
+                        colors = listOf(Color(0xFFFFC107).copy(alpha = 0.25f), Color.Transparent),
                         center = Offset(w * 0.75f, h * 0.5f),
-                        radius = w * 0.35f
+                        radius = w * 0.45f
                     ),
                     center = Offset(w * 0.75f, h * 0.5f),
-                    radius = w * 0.35f
+                    radius = w * 0.45f
                 )
             }
 
-            // Card Content Overlay
+            // Content Overlay
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -227,92 +226,75 @@ fun CarouselCard(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.fillMaxWidth(0.65f)) {
-                    // Badge Header & Hotel Logo
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White,
-                            modifier = Modifier.size(20.dp)
+                    // Badge Header
+                    Surface(
+                        color = Color(0xFFFFC107),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.image1),
-                                contentDescription = "Logo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.clip(CircleShape)
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(12.dp)
                             )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            color = DarkBrown,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Star,
-                                    contentDescription = null,
-                                    tint = HotelAmber,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = slide.badge,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = slide.badge,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.Black
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = slide.hotelName,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontStyle = FontStyle.Italic,
-                        color = DarkBrown,
-                        letterSpacing = 1.1.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = slide.title,
-                        fontSize = 15.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
-                        color = DarkBrown,
-                        lineHeight = 19.sp
+                        color = Color.White,
+                        lineHeight = 21.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = slide.subtitle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFFFD54F),
+                        lineHeight = 14.sp
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Order Now Button with Arrow
+                Button(
+                    onClick = onOrderClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFC107),
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.height(38.dp)
                 ) {
-                    Text(
-                        text = slide.promoCode,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                        color = HotelOrange
-                    )
-
-                    Button(
-                        onClick = onOrderClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = DarkBrown,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Order Food",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
+                            text = "Order Now",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 12.sp,
+                            color = Color.Black
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }

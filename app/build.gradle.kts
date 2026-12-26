@@ -6,7 +6,6 @@ plugins {
     id("com.google.gms.google-services")
 }
 
-// Read TomTom API key from local.properties
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 
@@ -16,11 +15,11 @@ if (localPropertiesFile.exists()) {
     }
 }
 
-val tomtomApiKey = localProperties
-    .getProperty("TOMTOM_API_KEY")
+val googleMapsApiKey = localProperties
+    .getProperty("GOOGLE_MAPS_API_KEY")
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "PUiZXxOG7XEa74V1t36hVS53e1Avnbu2"
+    ?: "AIzaSyDISCkpF591YHwFgSsuWqENJww9X_xAHDY"
 
 android {
     namespace = "com.example.guzoexpress"
@@ -40,11 +39,8 @@ android {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
 
-        missingDimensionStrategy("tomtom-sdk-version", "complete")
-
-        buildConfigField("String", "TOMTOM_API_KEY", "\"$tomtomApiKey\"")
-        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$tomtomApiKey\"")
-        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = tomtomApiKey
+        buildConfigField("String", "GOOGLE_MAPS_API_KEY", "\"$googleMapsApiKey\"")
+        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = googleMapsApiKey
     }
 
     buildTypes {
@@ -96,7 +92,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
-    // GPS & Google Maps
+    // Official Google Maps SDK & GPS Location
     implementation("com.google.android.gms:play-services-location:21.4.0")
     implementation("com.google.maps.android:maps-compose:4.4.1")
     implementation("com.google.android.gms:play-services-maps:19.0.0")

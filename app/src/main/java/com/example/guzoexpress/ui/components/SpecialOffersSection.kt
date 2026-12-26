@@ -55,7 +55,7 @@ data class OfferBanner(
     val iconType: String
 )
 
-// Yellow / Gold Background Banners as requested
+// Yellow / Gold Background Banners with Real Food Images
 val sampleOffers = listOf(
     OfferBanner(
         id = "1",
@@ -70,22 +70,33 @@ val sampleOffers = listOf(
     ),
     OfferBanner(
         id = "2",
+        title = "Italian Pizza & Drink Special",
+        titleAm = "ጣፋጭ ፒዛ እና መጠጥ ቅናሽ",
+        discountText = "GET 30% OFF",
+        discountTextAm = "30% ቅናሽ ያግኙ",
+        promoCode = "PIZZA30",
+        bgColors = listOf(Color(0xFFFFD54F), Color(0xFFFF9800)),
+        imageUrl = "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=500&auto=format&fit=crop",
+        iconType = "pizza"
+    ),
+    OfferBanner(
+        id = "3",
         title = "Weekend Shekla Tibs Combo",
         titleAm = "የሳምንት መጨረሻ የጥብስ ቅናሽ",
         discountText = "FREE JUICE INCLUDED",
         discountTextAm = "ነፃ ጭማቂ ተካቷል",
         promoCode = "TIBSJUICE",
-        bgColors = listOf(Color(0xFFFFD54F), Color(0xFFFF9800)),
+        bgColors = listOf(Color(0xFFFFCA28), Color(0xFFF57C00)),
         imageUrl = "https://images.unsplash.com/photo-1544025162-d76694265947?w=500&auto=format&fit=crop",
         iconType = "tibs"
     ),
     OfferBanner(
-        id = "3",
-        title = "Express Hotel Room Delivery",
-        titleAm = "ፈጣን የክፍል ማድረሻ",
-        discountText = "FREE DELIVERY DILLA",
-        discountTextAm = "በዲላ ከተማ ነፃ ማድረሻ",
-        promoCode = "DILLAFREE",
+        id = "4",
+        title = "Classic Beef Burger Delight",
+        titleAm = "የክላሲክ በርገር ቅናሽ",
+        discountText = "GET 15% OFF",
+        discountTextAm = "15% ቅናሽ ያግኙ",
+        promoCode = "BURGER15",
         bgColors = listOf(Color(0xFFFFF099), Color(0xFFFFC107)),
         imageUrl = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&auto=format&fit=crop",
         iconType = "burger"

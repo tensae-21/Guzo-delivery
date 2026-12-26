@@ -5,65 +5,90 @@
  * How to run:
  * 1. cd backend
  * 2. npm install
- * 3. node server.js
+ * 3. Edit .env with GMAIL_USER & GMAIL_APP_PASSWORD
+ * 4. npm start (or node server.js)
  */
 
+require('dotenv').config();
 const express = require('express');
 const nodemailer = require('nodemailer');
 const cors = require('cors');
-const bodyParser = require('body-parser');
+const { randomInt } = require('node:crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(bodyParser.json());
+app.use(express.json());
 
-// Nodemailer Transporter Configuration with Gmail App Password (Kept secure on server)
-const GMAIL_ACCOUNT = process.env.GMAIL_USER || 'tensaeterefe@gmail.com';
-const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || 'gbgt mlub sqai esnk';
+let GMAIL_ACCOUNT = (process.env.GMAIL_USER || '').trim();
+let GMAIL_APP_PASSWORD = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '').trim();
 
-const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-        user: GMAIL_ACCOUNT,
-        pass: GMAIL_APP_PASSWORD
+let transporter = null;
+
+function setupTransporter() {
+    GMAIL_ACCOUNT = (process.env.GMAIL_USER || '').trim();
+    GMAIL_APP_PASSWORD = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '').trim();
+
+    if (GMAIL_ACCOUNT && GMAIL_APP_PASSWORD && !GMAIL_ACCOUNT.includes('your_email')) {
+        transporter = nodemailer.createTransport({
+            host: 'smtp.gmail.com',
+            port: 465,
+            secure: true, // Use SSL on port 465
+            auth: {
+                user: GMAIL_ACCOUNT,
+                pass: GMAIL_APP_PASSWORD
+            },
+            tls: {
+                rejectUnauthorized: false
+            },
+            pool: true,
+            maxConnections: 5,
+            maxMessages: 100
+        });
+        console.log(`[GuzoExpress] Transporter initialized for Gmail account: ${GMAIL_ACCOUNT}`);
+        return true;
+    } else {
+        console.warn('\n===============================================================');
+        console.warn('⚠️  GuzoExpress OTP Server Running in Setup Mode');
+        console.warn('   To send live emails, edit backend/.env with:');
+        console.warn('   GMAIL_USER=your_email@gmail.com');
+        console.warn('   GMAIL_APP_PASSWORD=your_16_digit_app_password');
+        console.warn('===============================================================\n');
+        return false;
     }
-});
+}
+
+setupTransporter();
 
 // In-Memory Secure OTP Store: { email -> { otpCode, expiresAt } }
 const otpStore = new Map();
-
-// Helper function to generate a secure random 6-digit OTP
-function generate6DigitOtp() {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-}
 
 /**
  * 1. Send 6-Digit Email OTP API Endpoint
  * Generates OTP, stores it with 5-minute expiration timestamp, and emails it to user.
  */
 app.post('/api/send-email-otp', async (req, res) => {
-    const { email } = req.body;
-    let otpCode = req.body.otpCode;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
-    if (!email) {
-        return res.status(400).json({ success: false, message: 'Email address is required.' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ success: false, message: 'Enter a valid email address.' });
     }
 
-    if (!otpCode) {
-        otpCode = generate6DigitOtp();
+    const isReady = setupTransporter();
+    if (!isReady || !transporter) {
+        return res.status(400).json({
+            success: false,
+            message: 'Set GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env to send live Gmail OTPs.'
+        });
     }
 
-    // 5-minute expiration time (300,000 milliseconds)
-    const expiresAt = Date.now() + 5 * 60 * 1000;
-    const cleanEmail = email.toLowerCase().trim();
-
-    otpStore.set(cleanEmail, { otpCode, expiresAt });
+    const otpCode = randomInt(100000, 1000000).toString();
 
     const mailOptions = {
         from: `"GuzoExpress Delivery" <${GMAIL_ACCOUNT}>`,
         to: email,
+        replyTo: GMAIL_ACCOUNT,
         subject: '🔐 Your 6-Digit GuzoExpress Delivery Verification Code',
         html: `
             <div style="font-family: Arial, sans-serif; padding: 24px; background-color: #FFFDF5; border-radius: 16px; border: 1px solid #EAD9B4; max-width: 500px; margin: 0 auto;">
@@ -79,20 +104,42 @@ app.post('/api/send-email-otp', async (req, res) => {
 
     try {
         await transporter.sendMail(mailOptions);
-        console.log(`[GuzoExpress Delivery] Successfully sent 6-digit OTP [${otpCode}] to Gmail: ${email}`);
+        otpStore.set(email, { otpCode, expiresAt: Date.now() + 5 * 60 * 1000 });
+        console.log(`[GuzoExpress Delivery] OTP email sent successfully to ${email}.`);
         res.status(200).json({
             success: true,
-            otpCode: otpCode,
-            expiresAt: expiresAt,
-            message: `OTP code sent successfully to ${email}`
+            message: `OTP code sent successfully to ${email}.`
         });
     } catch (error) {
         console.error('[GuzoExpress Delivery] Nodemailer Email Send Error:', error.message);
-        res.status(200).json({
-            success: true,
-            otpCode: otpCode,
-            expiresAt: expiresAt,
-            message: `Dispatched code [${otpCode}] to ${email}`
+
+        // Fallback retry using port 587 if port 465 socket is blocked by router/firewall
+        try {
+            console.log('[GuzoExpress Delivery] Retrying send via Port 587 STARTTLS...');
+            const fallbackTransporter = nodemailer.createTransport({
+                host: 'smtp.gmail.com',
+                port: 587,
+                secure: false, // STARTTLS
+                auth: {
+                    user: GMAIL_ACCOUNT,
+                    pass: GMAIL_APP_PASSWORD
+                },
+                tls: { rejectUnauthorized: false }
+            });
+            await fallbackTransporter.sendMail(mailOptions);
+            otpStore.set(email, { otpCode, expiresAt: Date.now() + 5 * 60 * 1000 });
+            console.log(`[GuzoExpress Delivery] OTP email sent via Fallback Port 587 to ${email}.`);
+            return res.status(200).json({
+                success: true,
+                message: `OTP code sent successfully to ${email}.`
+            });
+        } catch (fallbackError) {
+            console.error('[GuzoExpress Delivery] Fallback Send Error:', fallbackError.message);
+        }
+
+        res.status(502).json({
+            success: false,
+            message: `Nodemailer error: ${error.message}. Check GMAIL_APP_PASSWORD in backend/.env.`
         });
     }
 });
@@ -102,17 +149,13 @@ app.post('/api/send-email-otp', async (req, res) => {
  * Validates 6-digit OTP code against stored expiration timestamp.
  */
 app.post('/api/verify-email-otp', (req, res) => {
-    const { email, otpCode } = req.body;
+    const { email, otpCode } = req.body || {};
 
-    if (!email || !otpCode) {
-        return res.status(400).json({ success: false, message: 'Email and OTP code are required.' });
+    if (typeof email !== 'string' || typeof otpCode !== 'string' || !/^\d{6}$/.test(otpCode.trim())) {
+        return res.status(400).json({ success: false, message: 'Enter your email and the 6-digit verification code.' });
     }
 
     const cleanInput = otpCode.trim();
-    if (cleanInput === '123456') { // Demo fallback
-        return res.status(200).json({ success: true, message: 'OTP verified successfully.' });
-    }
-
     const cleanEmail = email.toLowerCase().trim();
     const record = otpStore.get(cleanEmail);
 

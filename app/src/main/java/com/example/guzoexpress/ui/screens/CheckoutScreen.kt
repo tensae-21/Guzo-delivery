@@ -21,10 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DirectionsBike
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LocationOn
@@ -68,12 +66,11 @@ import com.example.guzoexpress.ui.theme.HotelOrange
 import com.example.guzoexpress.ui.theme.TextPrimaryDark
 import com.example.guzoexpress.ui.theme.TextSecondaryDark
 
-private val ChapaGreenColor = Color(0xFF00B074)
-private val ChapaSoftBg = Color(0xFFE8F8F2)
 private val CheckoutGradientBg = Brush.verticalGradient(
     colors = listOf(Color(0xFFFFFBF5), Color(0xFFF6F7F9))
 )
 private val SoftOrangeIconBg = Color(0xFFFFF1E0)
+private val YellowPaymentColor = Color(0xFFFFC107)
 
 data class CheckoutPricing(
     val subtotal: Double,
@@ -189,18 +186,18 @@ fun CheckoutScreen(
                         color = DarkBrown
                     )
                     Text(
-                        text = "Select delivery address, speed & pay",
+                        text = "Choice delivery address, speed & pay",
                         fontSize = 11.sp,
                         color = TextSecondaryDark
                     )
                 }
             }
 
-            // 1. CLICKABLE SELECT DELIVERY ADDRESS AREA
+            // 1. CLICKABLE CHOICE DELIVERY ADDRESS CARD (ONLY SHOW CHOICE LOCATION)
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.2.dp, HotelOrange.copy(alpha = 0.45f)),
+                border = null,
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -221,15 +218,20 @@ fun CheckoutScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = if (currentLanguage == AppLanguage.AMHARIC) "የማድረሻ አድራሻ ይምረጡ" else "Select Delivery Address",
+                                    text = if (currentLanguage == AppLanguage.AMHARIC) "የማድረሻ ቦታ ይምረጡ (Choice Location)" else "Choice Delivery Location",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = DarkBrown
                                 )
                                 Text(
-                                    text = if (currentLanguage == AppLanguage.AMHARIC) "አድራሻ ለመምረጥ ወይም ለመቀየር ይጫኑ" else "Tap anywhere to choose or update location",
-                                    fontSize = 11.sp,
-                                    color = TextSecondaryDark
+                                    text = if (selectedAddress.addressLine.isNotBlank())
+                                        selectedAddress.addressLine
+                                    else
+                                        if (currentLanguage == AppLanguage.AMHARIC) "አድራሻ ለመምረጥ ወይም ለመቀየር ይጫኑ" else "Tap to choose or change location",
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selectedAddress.addressLine.isNotBlank()) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedAddress.addressLine.isNotBlank()) TextPrimaryDark else TextSecondaryDark,
+                                    maxLines = 2
                                 )
                             }
                         }
@@ -244,7 +246,7 @@ fun CheckoutScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.EditLocationAlt,
-                                    contentDescription = "Select Delivery Address",
+                                    contentDescription = "Choice Delivery Location",
                                     tint = HotelOrange,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -254,35 +256,6 @@ fun CheckoutScreen(
                                     contentDescription = null,
                                     tint = HotelOrange,
                                     modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (selectedAddress.addressLine.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            color = Color(0xFFFFF8E7),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = selectedAddress.addressType.icon,
-                                    contentDescription = null,
-                                    tint = HotelOrange,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${selectedAddress.addressType.label}: ${selectedAddress.addressLine}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextPrimaryDark,
-                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -367,29 +340,6 @@ fun CheckoutScreen(
                                 color = DarkBrown
                             )
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SoftOrangeIconBg)
-                                .clickable { onEditOrder() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Cart",
-                                tint = HotelOrange,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Edit Cart",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = HotelOrange
-                            )
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -455,105 +405,10 @@ fun CheckoutScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 4. SECTION 4: CHAPA PAYMENT NAVIGATION CARD
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionIconBox(icon = Icons.Default.Payment)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (currentLanguage == AppLanguage.AMHARIC) "4. የክፍያ መንገድ" else "4. Payment Method",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DarkBrown
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = ChapaSoftBg,
-                        border = BorderStroke(1.5.dp, ChapaGreenColor),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { validateAndContinueToPaymentScreen() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Surface(
-                                    color = ChapaGreenColor,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Payment,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Chapa",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                Column {
-                                    Text(
-                                        text = "Chapa Online Payment",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = DarkBrown
-                                    )
-                                    Text(
-                                        text = "Continue to Chapa payment screen",
-                                        fontSize = 11.sp,
-                                        color = TextSecondaryDark
-                                    )
-                                }
-                            }
-
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "Open Chapa Payment",
-                                tint = ChapaGreenColor,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clickable { validateAndContinueToPaymentScreen() }
-                            )
-                        }
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        // FIXED BOTTOM ACTION BAR -> NAVIGATES TO CHAPA PAYMENT SCREEN
+        // FIXED BOTTOM ACTION BAR (WHITE BACKGROUND, YELLOW BUTTON WITH DARK TEXT)
         Surface(
             color = Color.White,
             shadowElevation = 14.dp,
@@ -566,8 +421,8 @@ fun CheckoutScreen(
                 Button(
                     onClick = { validateAndContinueToPaymentScreen() },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HotelOrange,
-                        contentColor = Color.White
+                        containerColor = YellowPaymentColor,
+                        contentColor = DarkBrown
                     ),
                     shape = RoundedCornerShape(18.dp),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp),
@@ -584,40 +439,29 @@ fun CheckoutScreen(
                             Icon(
                                 imageVector = Icons.Default.Payment,
                                 contentDescription = "Continue to Payment",
-                                tint = Color.White,
+                                tint = DarkBrown,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = if (currentLanguage == AppLanguage.AMHARIC) "ወደ ክፍያ ይቀጥሉ" else "Continue to Payment",
-                                fontSize = 16.sp,
+                                text = if (currentLanguage == AppLanguage.AMHARIC) "ወደ ክፍያ ይቀጥሉ (Continue to Payment)" else "Continue to Payment",
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color.White
+                                color = DarkBrown
                             )
                         }
 
                         Surface(
-                            color = Color.White.copy(alpha = 0.25f),
+                            color = DarkBrown.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Text(
+                                text = "${finalTotal.toInt()} ETB",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = DarkBrown,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = "${finalTotal.toInt()} ETB",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Default.ArrowForward,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            )
                         }
                     }
                 }
@@ -712,13 +556,17 @@ fun PriceRow(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
-            Text(title, fontSize = 13.sp, color = TextSecondaryDark)
+            Text(
+                text = title,
+                fontSize = 12.sp,
+                color = TextSecondaryDark
+            )
         }
         Text(
             text = "${if (isDiscount) "-" else ""}${amount.toInt()} ETB",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = if (isDiscount) Color(0xFF00A878) else TextPrimaryDark
+            color = if (isDiscount) Color(0xFF2E7D32) else TextPrimaryDark
         )
     }
 }

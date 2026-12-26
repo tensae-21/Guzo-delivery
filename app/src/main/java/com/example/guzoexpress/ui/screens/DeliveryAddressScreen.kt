@@ -164,6 +164,23 @@ fun DeliveryAddressScreen(
         )
     }
 
+    var isOsmMapPickerOpen by remember { mutableStateOf(false) }
+
+    if (isOsmMapPickerOpen) {
+        com.example.guzoexpress.ui.components.DillaMapPicker(
+            currentLanguage = currentLanguage,
+            onLocationSelected = { resolvedAddress, newLat, newLng ->
+                lat = newLat
+                lon = newLng
+                addressLine = resolvedAddress
+                searchQuery = resolvedAddress
+                isOsmMapPickerOpen = false
+            },
+            onDismiss = { isOsmMapPickerOpen = false }
+        )
+        return
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -238,79 +255,31 @@ fun DeliveryAddressScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // ADDRESS SEARCH BAR
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = {
-                            searchQuery = it
-                            addressLine = it
-                            errorMessage = null
-                        },
-                        label = { Text("Search address or landmark") },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = HotelOrange)
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotBlank()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", tint = Color.Gray)
-                                }
-                            }
-                        },
-                        singleLine = true,
+                    // FULL-WIDTH OPEN MAP BUTTON (USE GPS REMOVED AS REQUESTED)
+                    Button(
+                        onClick = { isOsmMapPickerOpen = true },
                         shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = HotelOrange,
-                            focusedLabelColor = HotelOrange,
-                            unfocusedBorderColor = Color(0xFFE6E6E6)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = HotelOrange,
+                            contentColor = Color.White
                         ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // GPS BUTTON & COORDINATES READOUT
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { detectGpsLocation() },
-                            enabled = !isGeocodingLoading,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, HotelOrange),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = SoftOrangeBadge)
-                        ) {
-                            if (isGeocodingLoading) {
-                                CircularProgressIndicator(color = HotelOrange, modifier = Modifier.size(16.dp))
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.MyLocation,
-                                    contentDescription = "GPS",
-                                    tint = HotelOrange,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isGeocodingLoading) "Detecting GPS..." else "Use Current GPS",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = HotelOrange
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Map,
+                                contentDescription = "Open Map",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
                             )
-                        }
-
-                        Surface(
-                            color = Color(0xFFF4F5F7),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "${String.format(Locale.US, "%.4f", lat)}, ${String.format(Locale.US, "%.4f", lon)}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = TextSecondaryDark,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                text = if (currentLanguage == AppLanguage.AMHARIC) "የዲላ ከተማ ካርታ ይክፈቱ (Open Dilla Map)" else "Open Map Location (Dilla, Ethiopia)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                         }
                     }

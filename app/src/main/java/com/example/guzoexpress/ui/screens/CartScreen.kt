@@ -19,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -29,9 +31,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +56,8 @@ import com.example.guzoexpress.ui.theme.HotelOrange
 import com.example.guzoexpress.ui.theme.TextPrimaryDark
 import com.example.guzoexpress.ui.theme.TextSecondaryDark
 
+private val YellowCheckoutColor = Color(0xFFFFC107)
+
 @Composable
 fun CartScreen(
     cartItems: List<CartItem>,
@@ -60,10 +69,63 @@ fun CartScreen(
     onStartOrdering: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var itemToDelete by remember { mutableStateOf<CartItem?>(null) }
+
     val subtotal = cartItems.sumOf { it.menuItem.price * it.quantity }
     val discount = if (cartItems.size >= 3) subtotal * 0.15 else 0.0
     val deliveryFee = if (cartItems.isNotEmpty()) 50.0 else 0.0
     val totalPayment = (subtotal - discount + deliveryFee).coerceAtLeast(0.0)
+
+    // PERMISSION CONFIRMATION DIALOG BEFORE DELETING CART ITEM
+    if (itemToDelete != null) {
+        val targetItem = itemToDelete!!
+        AlertDialog(
+            onDismissRequest = { itemToDelete = null },
+            title = {
+                Text(
+                    text = if (currentLanguage == AppLanguage.AMHARIC) "ምግቡን ከቦርሳው ያስወግዱ?" else "Remove Item from Cart",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = DarkBrown
+                )
+            },
+            text = {
+                Text(
+                    text = if (currentLanguage == AppLanguage.AMHARIC)
+                        "'${targetItem.menuItem.nameAm}' ከግዢ ቦርሳዎ እንዲወጣ እርግጠኛ ነዎት?"
+                    else
+                        "Are you sure you want to remove '${targetItem.menuItem.name}' from your cart?",
+                    fontSize = 13.sp,
+                    color = TextPrimaryDark
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRemoveItem(targetItem)
+                        itemToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                ) {
+                    Text(
+                        text = if (currentLanguage == AppLanguage.AMHARIC) "ያስወግዱ" else "Remove",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { itemToDelete = null }) {
+                    Text(
+                        text = if (currentLanguage == AppLanguage.AMHARIC) "ሰርዝ" else "Cancel",
+                        color = TextPrimaryDark
+                    )
+                }
+            },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Color.White
+        )
+    }
 
     if (cartItems.isEmpty()) {
         Box(
@@ -102,8 +164,8 @@ fun CartScreen(
                 Button(
                     onClick = onStartOrdering,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HotelOrange,
-                        contentColor = Color.White
+                        containerColor = YellowCheckoutColor,
+                        contentColor = DarkBrown
                     ),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.height(48.dp)
@@ -111,7 +173,8 @@ fun CartScreen(
                     Text(
                         text = AppStrings.startOrdering(currentLanguage),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        color = DarkBrown
                     )
                 }
             }
@@ -162,7 +225,7 @@ fun CartScreen(
                         item = item,
                         currentLanguage = currentLanguage,
                         onQuantityChange = { qty -> onQuantityChange(item, qty) },
-                        onRemove = { onRemoveItem(item) }
+                        onRemoveRequest = { itemToDelete = item }
                     )
                 }
 
@@ -231,7 +294,7 @@ fun CartScreen(
                                     text = "${totalPayment.toInt()} ETB",
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = HotelOrange
+                                    color = DarkBrown
                                 )
                             }
                         }
@@ -239,12 +302,12 @@ fun CartScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Checkout Button
+                    // Checkout Button (YELLOW BACKGROUND COLOR WITH DARK TEXT)
                     Button(
                         onClick = onProceedToCheckout,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = HotelOrange,
-                            contentColor = Color.White
+                            containerColor = YellowCheckoutColor,
+                            contentColor = DarkBrown
                         ),
                         shape = RoundedCornerShape(16.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
@@ -255,8 +318,8 @@ fun CartScreen(
                         Text(
                             text = if (currentLanguage == AppLanguage.AMHARIC) "ወደ ክፍያ ቀጥል (Checkout)" else "Checkout",
                             fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            fontWeight = FontWeight.Black,
+                            color = DarkBrown
                         )
                     }
 
@@ -272,7 +335,7 @@ fun CartItemRow(
     item: CartItem,
     currentLanguage: AppLanguage,
     onQuantityChange: (Int) -> Unit,
-    onRemove: () -> Unit
+    onRemoveRequest: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -318,45 +381,64 @@ fun CartItemRow(
                 )
             }
 
-            // Quantity Control Buttons (+ / -)
+            // Quantity Control Buttons (+ / -) & Trash Delete Button
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.05f), CircleShape)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = {
-                        if (item.quantity > 1) onQuantityChange(item.quantity - 1)
-                        else onRemove()
-                    },
-                    modifier = Modifier.size(28.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.05f), CircleShape)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Icon(
-                        imageVector = if (item.quantity == 1) Icons.Default.DeleteOutline else Icons.Default.Remove,
-                        contentDescription = "Decrease",
-                        tint = TextPrimaryDark,
-                        modifier = Modifier.size(16.dp)
+                    IconButton(
+                        onClick = {
+                            if (item.quantity > 1) onQuantityChange(item.quantity - 1)
+                            else onRemoveRequest()
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Remove,
+                            contentDescription = "Decrease",
+                            tint = TextPrimaryDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "${item.quantity}",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimaryDark,
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     )
+
+                    IconButton(
+                        onClick = { onQuantityChange(item.quantity + 1) },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Increase",
+                            tint = HotelOrange,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
-                Text(
-                    text = "${item.quantity}",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimaryDark,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
+                Spacer(modifier = Modifier.width(6.dp))
 
+                // Trash Delete Button (Asks Permission)
                 IconButton(
-                    onClick = { onQuantityChange(item.quantity + 1) },
-                    modifier = Modifier.size(28.dp)
+                    onClick = onRemoveRequest,
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Increase",
-                        tint = HotelOrange,
-                        modifier = Modifier.size(16.dp)
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete Item",
+                        tint = Color(0xFFD32F2F),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

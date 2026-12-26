@@ -1,7 +1,6 @@
 package com.example.guzoexpress.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,10 +55,10 @@ fun MapProviderSelector(
             Spacer(modifier = Modifier.width(4.dp))
 
             MapProviderTab(
-                title = if (currentLanguage == AppLanguage.AMHARIC) MapProvider.TOMTOM.providerNameAm else MapProvider.TOMTOM.displayName,
+                title = if (currentLanguage == AppLanguage.AMHARIC) MapProvider.OPEN_STREET_MAP.providerNameAm else MapProvider.OPEN_STREET_MAP.displayName,
                 icon = Icons.Default.Navigation,
-                isSelected = selectedProvider == MapProvider.TOMTOM,
-                onClick = { onProviderSelected(MapProvider.TOMTOM) }
+                isSelected = selectedProvider == MapProvider.OPEN_STREET_MAP,
+                onClick = { onProviderSelected(MapProvider.OPEN_STREET_MAP) }
             )
         }
     }

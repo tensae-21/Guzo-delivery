@@ -1,5 +1,6 @@
 package com.example.guzoexpress.ui.screens
 
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DeliveryDining
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
@@ -35,6 +37,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,13 +49,17 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -63,11 +72,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.guzoexpress.model.AppLanguage
 import com.example.guzoexpress.model.AppStrings
+import com.example.guzoexpress.data.FirebaseEmailAuthRepository
 import com.example.guzoexpress.ui.theme.DarkBrown
 import com.example.guzoexpress.ui.theme.HotelOrange
 import com.example.guzoexpress.ui.theme.HotelRed
 import com.example.guzoexpress.ui.theme.TextPrimaryDark
 import com.example.guzoexpress.ui.theme.TextSecondaryDark
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun LoginScreen(
@@ -79,14 +91,27 @@ fun LoginScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var email by remember { mutableStateOf("") }
+    var showEmailDropdown by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var isRememberMe by remember { mutableStateOf(true) }
     var isPasswordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+    var isVerificationPending by remember { mutableStateOf(false) }
+    var resendTimer by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(resendTimer) {
+        if (resendTimer > 0) {
+            delay(1000L)
+            resendTimer -= 1
+        }
+    }
 
     fun performLogin() {
+        if (isLoading) return
         if (email.isBlank() || !email.contains("@")) {
             errorMessage = if (currentLanguage == AppLanguage.AMHARIC) "እባክዎን ትክክለኛ ኢሜይል ያስገቡ" else "Please enter a valid email address."
             return
@@ -97,12 +122,69 @@ fun LoginScreen(
         }
 
         errorMessage = null
-        Toast.makeText(
-            context,
-            if (currentLanguage == AppLanguage.AMHARIC) "እንኳን በደህና መጡ!" else "Login Successful! Welcome to AyeleGo Delivery.",
-            Toast.LENGTH_SHORT
-        ).show()
-        onLoginSuccess(email.trim())
+        isLoading = true
+        isVerificationPending = false
+        scope.launch {
+            try {
+                val user = FirebaseEmailAuthRepository.signIn(email.trim(), password)
+                if (user.isEmailVerified) {
+                    Toast.makeText(
+                        context,
+                        if (currentLanguage == AppLanguage.AMHARIC) "እንኳን በደህና መጡ!" else "Login Successful! Welcome to AyeleGo Delivery.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    onLoginSuccess(user.email ?: email.trim())
+                } else {
+                    isVerificationPending = true
+                    errorMessage = "Please verify your email before signing in. Check your inbox or resend the verification email."
+                }
+            } catch (error: Exception) {
+                Log.e("LoginScreen", "Firebase email/password sign-in failed", error)
+                errorMessage = error.localizedMessage ?: error.message ?: "Firebase sign-in failed."
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun resendVerificationEmail() {
+        if (isLoading || resendTimer > 0) return
+        isLoading = true
+        errorMessage = null
+        scope.launch {
+            try {
+                FirebaseEmailAuthRepository.sendVerificationEmail()
+                errorMessage = "Verification email sent. Check your inbox and spam folder."
+                resendTimer = 60
+            } catch (error: Exception) {
+                Log.e("LoginScreen", "Firebase verification email resend failed", error)
+                errorMessage = error.localizedMessage ?: error.message ?: "Could not resend verification email."
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
+    fun checkEmailVerification() {
+        if (isLoading) return
+        isLoading = true
+        errorMessage = null
+        scope.launch {
+            try {
+                if (FirebaseEmailAuthRepository.reloadAndIsEmailVerified()) {
+                    val verifiedEmail = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email
+                        ?: email.trim()
+                    onLoginSuccess(verifiedEmail)
+                } else {
+                    errorMessage = "Email is not verified yet. Open the link in your inbox, then try again."
+                }
+            } catch (error: Exception) {
+                Log.e("LoginScreen", "Firebase email verification status check failed", error)
+                errorMessage = error.localizedMessage ?: error.message ?: "Could not check email verification."
+            } finally {
+                isLoading = false
+            }
+        }
     }
 
     // Yellow Top Half to Light Yellow Bottom Half Gradient
@@ -224,21 +306,96 @@ fun LoginScreen(
                     }
 
                     // Email Field
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text(if (currentLanguage == AppLanguage.AMHARIC) "ኢሜይል አድራሻ" else "Email Address") },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Default.Email, contentDescription = null, tint = HotelOrange)
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = HotelOrange,
-                            unfocusedBorderColor = Color(0xFFEAD9B4)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { input ->
+                                email = input
+                                showEmailDropdown = true
+                            },
+                            label = { Text(if (currentLanguage == AppLanguage.AMHARIC) "ኢሜይል አድራሻ" else "Email Address") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Email, contentDescription = null, tint = HotelOrange)
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { showEmailDropdown = !showEmailDropdown }) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Email Options",
+                                        tint = HotelOrange
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            enabled = !isLoading,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = HotelOrange,
+                                unfocusedBorderColor = Color(0xFFEAD9B4)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        showEmailDropdown = true
+                                    }
+                                }
+                        )
+
+                        DropdownMenu(
+                            expanded = showEmailDropdown && !isLoading,
+                            onDismissRequest = { showEmailDropdown = false },
+                            modifier = Modifier
+                                .fillMaxWidth(0.85f)
+                                .background(Color.White)
+                        ) {
+                            val emailSuggestions = if (email.contains("@")) {
+                                val prefix = email.substringBefore("@").ifBlank { "user" }
+                                listOf(
+                                    "$prefix@gmail.com",
+                                    "$prefix@yahoo.com",
+                                    "$prefix@outlook.com",
+                                    "$prefix@hotmail.com"
+                                )
+                            } else {
+                                val prefix = email.trim().ifBlank { "user" }
+                                listOf(
+                                    "$prefix@gmail.com",
+                                    "user@gmail.com",
+                                    "guzoexpress.user@gmail.com",
+                                    "test.user@gmail.com",
+                                    "$prefix@yahoo.com",
+                                    "$prefix@outlook.com"
+                                )
+                            }
+
+                            emailSuggestions.distinct().forEach { suggestedEmail ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.Email,
+                                                contentDescription = null,
+                                                tint = HotelOrange,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = suggestedEmail,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = TextPrimaryDark
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        email = suggestedEmail
+                                        showEmailDropdown = false
+                                    }
+                                )
+                            }
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -262,6 +419,7 @@ fun LoginScreen(
                         visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
+                        enabled = !isLoading,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = HotelOrange,
                             unfocusedBorderColor = Color(0xFFEAD9B4)
@@ -316,6 +474,7 @@ fun LoginScreen(
                     // LOGIN BUTTON
                     Button(
                         onClick = { performLogin() },
+                        enabled = !isLoading,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = HotelOrange,
                             contentColor = Color.White
@@ -326,23 +485,53 @@ fun LoginScreen(
                             .fillMaxWidth()
                             .height(52.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = Color.White,
+                                strokeWidth = 2.5.dp
+                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Login,
+                                    contentDescription = "Login",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (currentLanguage == AppLanguage.AMHARIC) "ግባ (Login)" else "Login",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    if (isVerificationPending) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { resendVerificationEmail() },
+                            enabled = !isLoading && resendTimer == 0,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Login,
-                                contentDescription = "Login",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (currentLanguage == AppLanguage.AMHARIC) "ግባ (Login)" else "Login",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                if (resendTimer > 0) "Resend available in 00:${String.format("%02d", resendTimer)}"
+                                else "Resend verification email"
                             )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = { checkEmailVerification() },
+                            enabled = !isLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("I've verified my email — Continue")
                         }
                     }
 

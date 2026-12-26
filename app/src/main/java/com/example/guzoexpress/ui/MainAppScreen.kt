@@ -217,13 +217,8 @@ fun MainAppScreen() {
                 currentLanguage = currentLanguage.toggle()
             },
             onBackClick = {
-                if (cartItems.isNotEmpty()) {
-                    selectedNavTab = NavTab.CART
-                    currentScreenView = ScreenView.CART
-                } else {
-                    selectedNavTab = NavTab.HOME
-                    currentScreenView = ScreenView.HOME
-                }
+                selectedNavTab = NavTab.HOME
+                currentScreenView = ScreenView.HOME
             },
             onNavigateToLogin = {
                 currentScreenView = ScreenView.LOGIN
@@ -241,7 +236,7 @@ fun MainAppScreen() {
         return
     }
 
-    // 4. MAIN APP EXPERIENCE (Home, Menu, Cart, Checkout, Tracking, Profile, etc.)
+    // 4. MAIN APP EXPERIENCE (Home, Menu, Checkout, Tracking, Profile, etc.)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -273,26 +268,39 @@ fun MainAppScreen() {
         },
         bottomBar = {
             Column(modifier = Modifier.background(BackgroundCream)) {
-                // Floating Cart Summary Bar if on Home or Menu screens
-                if ((currentScreenView == ScreenView.HOME || currentScreenView == ScreenView.MENU) && cartItems.isNotEmpty()) {
-                    CartSummaryBar(
-                        cartItems = cartItems,
-                        currentLanguage = currentLanguage,
-                        onCheckoutClick = {
-                            selectedNavTab = NavTab.CART
-                            currentScreenView = ScreenView.CART
-                        }
-                    )
-                }
+                val isAuthView = currentScreenView == ScreenView.WELCOME ||
+                        currentScreenView == ScreenView.LOGIN ||
+                        currentScreenView == ScreenView.REGISTER
 
-                // Fixed Bottom Navigation Bar
-                HotelBottomNavigation(
-                    selectedTab = selectedNavTab,
-                    onTabSelected = { onTabSelect(it) },
-                    currentLanguage = currentLanguage,
-                    cartCount = cartItems.sumOf { it.quantity },
-                    orderCount = if (cartItems.isNotEmpty()) 1 else 0
-                )
+                val isCheckoutOrCartView = currentScreenView == ScreenView.CHECKOUT ||
+                        currentScreenView == ScreenView.CHAPA_PAYMENT ||
+                        currentScreenView == ScreenView.CART ||
+                        ((currentScreenView == ScreenView.HOME || currentScreenView == ScreenView.MENU) && cartItems.isNotEmpty())
+
+                val hasCartItemsOnHome = (currentScreenView == ScreenView.HOME || currentScreenView == ScreenView.MENU) && cartItems.isNotEmpty()
+
+                if (!isAuthView) {
+                    if (hasCartItemsOnHome) {
+                        // Show Checkout Summary Bar & Hide Navigation Bar
+                        CartSummaryBar(
+                            cartItems = cartItems,
+                            currentLanguage = currentLanguage,
+                            onCheckoutClick = {
+                                selectedNavTab = NavTab.CART
+                                currentScreenView = ScreenView.CART
+                            }
+                        )
+                    } else if (!isCheckoutOrCartView) {
+                        // Show Bottom Navigation Bar only when not on checkout/cart/auth flows
+                        HotelBottomNavigation(
+                            selectedTab = selectedNavTab,
+                            onTabSelected = { onTabSelect(it) },
+                            currentLanguage = currentLanguage,
+                            cartCount = cartItems.sumOf { it.quantity },
+                            orderCount = if (cartItems.isNotEmpty()) 1 else 0
+                        )
+                    }
+                }
             }
         },
         containerColor = BackgroundCream
@@ -313,6 +321,13 @@ fun MainAppScreen() {
                         searchQuery = searchQuery,
                         favorites = favorites,
                         currentLanguage = currentLanguage,
+                        userName = userNameState,
+                        deliveryAddress = activeDeliveryAddress,
+                        cartCount = cartItems.sumOf { it.quantity },
+                        onCartClick = {
+                            selectedNavTab = NavTab.CART
+                            currentScreenView = ScreenView.CART
+                        },
                         onSearchQueryChange = { searchQuery = it },
                         onCategorySelected = { catId ->
                             selectedCategoryId = catId
@@ -330,7 +345,10 @@ fun MainAppScreen() {
                         onSeeAllMenuClick = {
                             currentScreenView = ScreenView.MENU
                         },
-                        onFilterClick = { isFilterDialogOpen = true }
+                        onFilterClick = { isFilterDialogOpen = true },
+                        onDeliveryAddressClick = {
+                            currentScreenView = ScreenView.ADDRESS_DETAILS
+                        }
                     )
                 }
 
@@ -408,8 +426,8 @@ fun MainAppScreen() {
                         savedUserName = userNameState,
                         isUserLoggedIn = prefs.getBoolean("is_logged_in", false),
                         onBackClick = {
-                            selectedNavTab = NavTab.CART
-                            currentScreenView = ScreenView.CART
+                            selectedNavTab = NavTab.HOME
+                            currentScreenView = ScreenView.HOME
                         },
                         onSelectDeliveryAddress = {
                             currentScreenView = ScreenView.ADDRESS_DETAILS
@@ -508,6 +526,10 @@ fun MainAppScreen() {
                         },
                         onNavigateToOrders = {
                             currentScreenView = ScreenView.ORDER_HISTORY
+                        },
+                        onSaveProfileDetails = { newName, newEmail, newPhone ->
+                            saveUserSession(newEmail, newPhone)
+                            userNameState = newName
                         },
                         onLogoutClick = {
                             logoutUser()

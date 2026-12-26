@@ -160,7 +160,7 @@ fun OrderTrackingScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Live TomTom Delivery Map using the order's actual saved coordinates
+        // Live OpenStreetMap Delivery Map using the order's actual saved coordinates
         DeliveryMapView(
             latitude = latitude,
             longitude = longitude,
